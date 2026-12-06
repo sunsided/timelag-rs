@@ -124,6 +124,13 @@ assert_eq!(
 );
 ```
 
+## License
+
+Licensed under the European Union Public Licence, version 1.2 ([EUPL-1.2](https://github.com/sunsided/timelag-rs/blob/main/LICENSE-EUPL-1.2)).
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion
+in this work by you shall be licensed as above, without any additional terms or conditions.
+
 [safety-image]: https://img.shields.io/badge/unsafe-forbidden-success.svg
 
 [safety-link]: https://github.com/rust-secure-code/safety-dance/
