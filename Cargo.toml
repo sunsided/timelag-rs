@@ -27,10 +27,10 @@ unsafe = []
 ndarray = ["dep:ndarray"]
 
 [dependencies]
-ndarray = { version = "0.16.1", optional = true }
+ndarray = { version = "0.17.2", optional = true }
 
 [dev-dependencies]
-criterion = "0.5.1"
+criterion = "0.7.0"
 proptest = "1.11.0"
 
 # Lint baseline (pedantic + docs) plus the High-assurance profile deltas.
