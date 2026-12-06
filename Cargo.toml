@@ -9,6 +9,7 @@ categories = ["algorithms", "finance", "date-and-time", "science"]
 license = "EUPL-1.2"
 readme = "README.md"
 edition = "2021"
+rust-version = "1.85"
 
 [[bench]]
 name = "benchmark"

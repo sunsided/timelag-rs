@@ -195,7 +195,7 @@ pub trait CreateLagMatrix<T> {
     ///
     /// This function creates lagged copies of the provided data and pads them with a placeholder value.
     /// The source data is interpreted as multiple time series with increasing time steps for every
-    /// subsequent element along either a matrix row or colum; as a result, earlier (lower index)
+    /// subsequent element along either a matrix row or column; as a result, earlier (lower index)
     /// elements of the source array will be retained while later (higher index) elements will be
     /// dropped with each lag. Lagged versions are prepended with the placeholder.
     ///
@@ -343,7 +343,7 @@ impl MatrixLayout {
 ///
 /// This function creates lagged copies of the provided data and pads them with a placeholder value.
 /// The source data is interpreted as multiple time series with increasing time steps for every
-/// subsequent element along either a matrix row or colum; as a result, earlier (lower index)
+/// subsequent element along either a matrix row or column; as a result, earlier (lower index)
 /// elements of the source array will be retained while later (higher index) elements will be
 /// dropped with each lag. Lagged versions are prepended with the placeholder.
 ///
