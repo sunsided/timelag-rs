@@ -5,6 +5,16 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.5.2](https://github.com/sunsided/timelag-rs/compare/v0.5.1...v0.5.2) - 2026-12-06
+
+### Dependencies
+
+- Bump the cargo-major group across 1 directory with 2 updates
+
+### Fixed
+
+- Fix publish workflow failing on its own log file
+
 ## [0.5.1](https://github.com/sunsided/timelag-rs/compare/v0.5.0...v0.5.1) - 2026-12-06
 
 ### Added
