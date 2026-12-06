@@ -8,7 +8,7 @@
 
 use arbitrary::Arbitrary;
 use libfuzzer_sys::fuzz_target;
-use timelag::{lag_matrix_2d, LagMatrix, MatrixLayout};
+use timelag::{LagMatrix, MatrixLayout, lag_matrix_2d};
 
 /// The largest number of lags the target uses, to bound the output size.
 const MAX_LAGS: usize = 16;
@@ -54,8 +54,8 @@ fn assert_consistent_shape(matrix: &LagMatrix<i16>) {
     };
 
     assert_eq!(
-        matrix.len(),
-        physical_rows * matrix.row_stride(),
+        physical_rows.checked_mul(matrix.row_stride()),
+        Some(matrix.len()),
         "the data length must be the physical rows times the row stride"
     );
     assert!(
@@ -63,8 +63,11 @@ fn assert_consistent_shape(matrix: &LagMatrix<i16>) {
         "a row must fit into the row stride"
     );
     assert_eq!(
-        matrix.num_rows() * matrix.num_cols(),
-        matrix.series_count() * matrix.num_lags() * matrix.series_length(),
+        matrix.num_rows().checked_mul(matrix.num_cols()),
+        matrix
+            .series_count()
+            .checked_mul(matrix.num_lags())
+            .and_then(|lagged| lagged.checked_mul(matrix.series_length())),
         "the logical shape must hold one copy of every series per lag"
     );
 }

@@ -4,7 +4,7 @@
 //! shared offsets or slice copies, so it does not share the failure modes of the real code.
 
 use proptest::prelude::*;
-use timelag::{lag_matrix, lag_matrix_2d, LagError, MatrixLayout};
+use timelag::{LagError, MatrixLayout, lag_matrix, lag_matrix_2d};
 
 /// The value that fills lagged gaps and stride padding.
 const FILL: i32 = -1;
@@ -24,6 +24,10 @@ struct Case {
     extra_stride: Option<usize>,
 }
 
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "test oracle: case() bounds every size to at most 48 values, so no sum or product overflows"
+)]
 impl Case {
     /// Returns the smallest valid row stride for `layout`.
     fn min_stride(&self, layout: Layout) -> usize {
@@ -65,6 +69,10 @@ impl Layout {
 }
 
 /// Returns the value of series `series` at time `time`, read from `case.data` in `layout` order.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "test oracle: case() bounds every size to at most 48 values, so no sum or product overflows"
+)]
 fn source(case: &Case, layout: Layout, series: usize, time: usize) -> i32 {
     match layout {
         Layout::RowMajor => case.data[series * case.series_length + time],
@@ -74,11 +82,8 @@ fn source(case: &Case, layout: Layout, series: usize, time: usize) -> i32 {
 
 /// Returns the value of series `series` at time `time`, shifted by `lag`, or [`FILL`] in the gap.
 fn lagged(case: &Case, layout: Layout, series: usize, time: usize, lag: usize) -> i32 {
-    if time < lag {
-        FILL
-    } else {
-        source(case, layout, series, time - lag)
-    }
+    time.checked_sub(lag)
+        .map_or(FILL, |shifted| source(case, layout, series, shifted))
 }
 
 /// Computes the expected flat output of [`lag_matrix_2d`] one element at a time.
@@ -86,6 +91,10 @@ fn lagged(case: &Case, layout: Layout, series: usize, time: usize, lag: usize) -
 /// Row-major output has one row per lag and series, and one column per time step.
 /// Column-major output has one row per time step, and one column per lag and series.
 /// Positions after the logical columns, up to the row stride, hold [`FILL`].
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "test oracle: case() bounds every size to at most 48 values, so no sum or product overflows"
+)]
 fn reference(case: &Case, layout: Layout) -> Vec<i32> {
     let stride = case.expected_stride(layout);
     let (rows, cols) = match layout {
@@ -108,6 +117,10 @@ fn reference(case: &Case, layout: Layout) -> Vec<i32> {
 }
 
 /// Generates a [`Case`] with up to 4 series of up to 12 values and up to 6 lags.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "test oracle: case() bounds every size to at most 48 values, so no sum or product overflows"
+)]
 fn case() -> impl Strategy<Value = Case> {
     (1..=4usize, 1..=12usize)
         .prop_flat_map(|(series_count, series_length)| {
@@ -178,7 +191,7 @@ proptest! {
     #[test]
     fn lag_beyond_length_is_an_error(case in case(), layout in layout(), excess in 1..=8usize) {
         let mut lags = case.lags.clone();
-        lags.push(case.series_length + excess);
+        lags.push(case.series_length.saturating_add(excess));
 
         let result = lag_matrix_2d(
             &case.data,
@@ -202,7 +215,7 @@ proptest! {
             layout.with_length(case.series_length),
             case.lags.clone(),
             FILL,
-            min - 1,
+            min.saturating_sub(1),
         );
 
         prop_assert_eq!(result, Err(LagError::InvalidStride));
