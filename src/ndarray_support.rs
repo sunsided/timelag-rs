@@ -1,6 +1,6 @@
 use crate::{lag_matrix, lag_matrix_2d, LagError, LagMatrix, MatrixLayout};
 use ndarray::prelude::*;
-use ndarray::{Array1, OwnedRepr};
+use ndarray::Array1;
 
 /// Provides the [`lag_matrix`](LagMatrixFromArray::lag_matrix) function for [`Array1`] and [`Array2`] types.
 pub trait LagMatrixFromArray<A>
@@ -98,6 +98,7 @@ where
     }
 }
 
+/// Each row of the array is treated as one time series, regardless of the array's memory order.
 impl<A> LagMatrixFromArray<A> for Array2<A>
 where
     A: Copy,
@@ -108,180 +109,27 @@ where
         fill: A,
         stride: usize,
     ) -> Result<Array2<A>, LagError> {
-        if let Some(slice) = self.as_slice_memory_order() {
-            if self.is_standard_layout() {
-                let series_len = self.ncols();
-                let lagged = lag_matrix_2d(
-                    slice,
-                    MatrixLayout::RowMajor(series_len),
-                    lags,
-                    fill,
-                    stride,
-                )?;
-
-                Ok(make_array_2d_row_major(lagged))
-            } else {
-                let series_len = self.nrows();
-                let lagged = lag_matrix_2d(
-                    slice,
-                    MatrixLayout::ColumnMajor(series_len),
-                    lags,
-                    fill,
-                    stride,
-                )?;
-
-                Ok(make_array_2d_column_major(lagged))
-            }
-        } else {
-            Err(LagError::InvalidMemoryLayout)
-        }
+        // Always row-major, so rows are the series whatever the input's memory order
+        // (e.g. Fortran order or negative strides). Copies only if the input isn't already.
+        let standard = self.as_standard_layout();
+        let slice = standard.as_slice().ok_or(LagError::InvalidMemoryLayout)?;
+        let lagged = lag_matrix_2d(
+            slice,
+            MatrixLayout::RowMajor(self.ncols()),
+            lags,
+            fill,
+            stride,
+        )?;
+        Ok(make_array(lagged))
     }
 }
 
-/// Converts a `LagMatrix` into a 2D `ArrayBase` with a layout determined by the matrix's stride.
-///
-/// This function takes a `LagMatrix` and returns a 2D array without transposing it.
-/// The output layout matches the stride and shape properties defined in the `LagMatrix`, allowing for
-/// flexible memory layouts while preserving the original structure of the data.
-///
-/// # Parameters
-///
-/// - `matrix`: The input `LagMatrix<A>` containing the data to be transformed into
-///   a 2D array. This matrix has shape and stride properties that determine the output layout.
-///
-/// # Returns
-///
-/// A 2D `ArrayBase<OwnedRepr<A>, Ix2>` reflecting the original structure of `matrix`,
-/// with either a standard row-major layout or a layout determined by custom strides.
-///
-/// # Panics
-///
-/// This function will panic if the data length in `LagMatrix` is incompatible with the expected
-/// shape and stride configuration, specifically:
-/// - If the length of `matrix.data` does not match the calculated shape
-///   `(matrix.series_length, matrix.num_lags)`.
-/// - If custom strides are applied that do not align with the length of `matrix.data`.
-///
-/// # Notes
-///
-/// - If `row_stride` is equal to `series_length`, the function uses a standard row-major layout
-///   for the data.
-/// - When `row_stride` differs from `series_length`, custom strides are applied to preserve
-///   the intended layout of `matrix`, using `(matrix.series_length, matrix.num_lags).strides((matrix.row_stride, 1))`.
-///
-/// This function is ideal when you need a straightforward conversion of `LagMatrix` to
-/// `Array2`, without reordering for row- or column-major access patterns.
-fn make_array<A>(matrix: LagMatrix<A>) -> ArrayBase<OwnedRepr<A>, Ix2> {
-    let array = if matrix.row_stride == matrix.series_length {
-        Array2::<A>::from_shape_vec((matrix.series_length, matrix.num_lags), matrix.data)
-            .expect("the shape is valid")
-    } else {
-        Array2::<A>::from_shape_vec(
-            (matrix.series_length, matrix.num_lags).strides((matrix.row_stride, 1)),
-            matrix.data,
-        )
-        .expect("the shape is valid")
-    };
-    array
-}
-
-/// Converts a `LagMatrix` into a 2D row-major `ArrayBase` representation.
-///
-/// This function takes a `LagMatrix` and returns a 2D array arranged in row-major order,
-/// preserving the layout of the original data for row-based access patterns.
-/// It is particularly useful when row-oriented memory layouts improve performance,
-/// such as in operations that process rows sequentially.
-///
-/// # Parameters
-///
-/// - `matrix`: The input `LagMatrix<A>` containing the data to be transformed into
-///   a 2D array. This matrix may have varying layouts depending on its `row_stride`.
-///
-/// # Returns
-///
-/// A 2D `ArrayBase<OwnedRepr<A>, Ix2>` where data is stored in row-major order.
-///
-/// # Panics
-///
-/// This function will panic if the underlying vector in `LagMatrix` does not match
-/// the expected shape or layout, specifically:
-/// - If the length of the data does not match the calculated shape
-///   `(matrix.series_length, matrix.series_count * matrix.num_lags)`.
-/// - If the specified strides are incompatible with the data's length.
-///
-/// # Notes
-///
-/// - If the `row_stride` of the `LagMatrix` is equal to `series_length`, the matrix
-///   is reshaped directly into the target layout.
-/// - If `row_stride` differs from `series_length`, custom strides are applied during
-///   reshaping to accurately reflect the row-based structure of the data.
-fn make_array_2d_row_major<A>(matrix: LagMatrix<A>) -> ArrayBase<OwnedRepr<A>, Ix2> {
-    let array = if matrix.row_stride == matrix.series_length {
-        Array2::<A>::from_shape_vec(
-            (matrix.series_length, matrix.series_count * matrix.num_lags),
-            matrix.into_vec(),
-        )
-        .expect("the shape is valid")
-    } else {
-        Array2::<A>::from_shape_vec(
-            (matrix.series_count * matrix.num_lags, matrix.series_length)
-                .strides((matrix.row_stride, 1)),
-            matrix.into_vec(),
-        )
-        .expect("the shape is valid")
-    };
-    array
-}
-
-/// Converts a `LagMatrix` into a 2D column-major `ArrayBase` representation.
-///
-/// This function takes a `LagMatrix` and returns a 2D array in column-major order,
-/// where the rows and columns of the original matrix are effectively transposed
-/// to prioritize column-oriented operations. This is particularly useful for
-/// performance optimizations in applications where column-major memory layouts
-/// are advantageous.
-///
-/// # Parameters
-///
-/// - `matrix`: The input `LagMatrix<A>` containing the data to be transformed into
-///   a 2D array. The layout of the matrix may vary depending on its `row_stride`.
-///
-/// # Returns
-///
-/// A 2D `ArrayBase<OwnedRepr<A>, Ix2>` where the data is arranged in column-major order.
-///
-/// # Panics
-///
-/// This function will panic if the underlying vector in `LagMatrix` does not match
-/// the shape constraints. Specifically:
-/// - If the length of the data does not align with the calculated shape of
-///   `(matrix.series_count * matrix.num_lags, matrix.series_length)`.
-/// - If the specified strides do not match the data's length.
-///
-/// # Notes
-///
-/// - If the `row_stride` of the `LagMatrix` matches `series_length`, a straightforward
-///   conversion is performed, followed by a transpose to achieve the column-major layout.
-/// - If the `row_stride` differs from `series_length`, custom strides are used
-///   during reshaping to correctly interpret the data layout before transposition.
-fn make_array_2d_column_major<A>(matrix: LagMatrix<A>) -> ArrayBase<OwnedRepr<A>, Ix2> {
-    let array = if matrix.row_stride == matrix.series_length {
-        Array2::<A>::from_shape_vec(
-            (matrix.series_count * matrix.num_lags, matrix.series_length),
-            matrix.into_vec(),
-        )
-        .expect("the shape is valid")
-        .reversed_axes()
-    } else {
-        Array2::<A>::from_shape_vec(
-            (matrix.series_count * matrix.num_lags, matrix.series_length)
-                .strides((1, matrix.row_stride)),
-            matrix.into_vec(),
-        )
-        .expect("the shape is valid")
-        .reversed_axes()
-    };
-    array
+/// Converts a row-major [`LagMatrix`] into an [`Array2`] of shape `num_rows × num_cols`,
+/// using the matrix's row stride to skip any padding.
+fn make_array<A>(matrix: LagMatrix<A>) -> Array2<A> {
+    debug_assert!(matrix.is_row_major());
+    let shape = (matrix.num_rows, matrix.num_cols).strides((matrix.row_stride, 1));
+    Array2::from_shape_vec(shape, matrix.data).expect("the shape is valid")
 }
 
 #[cfg(test)]
@@ -364,7 +212,8 @@ mod tests {
 
     #[test]
     #[rustfmt::skip]
-    fn test_lag_2d_columnwise() {
+    fn test_lag_2d_fortran_order_matches_standard_order() {
+        // Stored column by column, but logically the same 2×4 matrix as in `test_lag_2d_rowwise`.
         let data = [
             1.0, -1.0,
             2.0, -2.0,
@@ -372,31 +221,71 @@ mod tests {
             4.0, -4.0
         ];
 
-        let data = Array2::from_shape_vec((2, 4), data.into_iter().collect())
+        let data = Array2::from_shape_vec((4, 2), data.into_iter().collect())
             .unwrap()
             .reversed_axes();
+        assert!(!data.is_standard_layout());
 
         // Using infinity for padding because NaN doesn't equal itself.
         let lag = f64::INFINITY;
 
-        let array = data.lag_matrix(0..=3, lag, 9).unwrap();
+        let array = data.lag_matrix(0..=3, lag, 0).unwrap();
 
-        assert_eq!(array.ncols(), 8);
-        assert_eq!(array.nrows(), 4);
+        assert_eq!(array.ncols(), 4);
+        assert_eq!(array.nrows(), 8);
         assert_eq!(
             array.as_standard_layout().as_slice().unwrap(),
             &[
-                //   original
-                //   |-----|    first lag
-                //   |     |     |-----|    second lag
-                //   |     |     |     |     |-----|    third lag
-                //   |     |     |     |     |     |     |-----|
-                //   ↓     ↓     ↓     ↓     ↓     ↓     ↓     ↓
-                1.0, -1.0,  lag,  lag,  lag,  lag,  lag,  lag,
-                2.0, -2.0,  1.0, -1.0,  lag,  lag,  lag,  lag,
-                3.0, -3.0,  2.0, -2.0,  1.0, -1.0,  lag,  lag,
-                4.0, -4.0,  3.0, -3.0,  2.0, -2.0,  1.0, -1.0
+                 1.0,  2.0,  3.0,  4.0, // original data
+                -1.0, -2.0, -3.0, -4.0,
+                 lag,  1.0,  2.0,  3.0, // first lag
+                 lag, -1.0, -2.0, -3.0,
+                 lag,  lag,  1.0,  2.0, // second lag
+                 lag,  lag, -1.0, -2.0,
+                 lag,  lag,  lag,  1.0, // third lag
+                 lag,  lag,  lag, -1.0,
             ]
         );
+    }
+
+    #[test]
+    #[rustfmt::skip]
+    fn test_lag_non_square() {
+        let data = Array1::from_iter([1.0, 2.0, 3.0, 4.0, 5.0]);
+        let lag = f64::INFINITY;
+        let expected = [
+            1.0, 2.0, 3.0, 4.0, 5.0,
+            lag, 1.0, 2.0, 3.0, 4.0,
+        ];
+
+        for stride in [0, 5, 8] {
+            let array = data.lag_matrix(0..=1, lag, stride).unwrap();
+            assert_eq!(array.dim(), (2, 5), "stride {stride}");
+            assert_eq!(array.as_standard_layout().as_slice().unwrap(), &expected, "stride {stride}");
+        }
+    }
+
+    #[test]
+    #[rustfmt::skip]
+    fn test_lag_2d_non_square() {
+        let data = Array2::from_shape_vec((2, 4), vec![
+             1.0,  2.0,  3.0,  4.0,
+            -1.0, -2.0, -3.0, -4.0,
+        ]).unwrap();
+        let lag = f64::INFINITY;
+        let expected = [
+             1.0,  2.0,  3.0,  4.0,
+            -1.0, -2.0, -3.0, -4.0,
+             lag,  1.0,  2.0,  3.0,
+             lag, -1.0, -2.0, -3.0,
+             lag,  lag,  1.0,  2.0,
+             lag,  lag, -1.0, -2.0,
+        ];
+
+        for stride in [0, 4, 7] {
+            let array = data.lag_matrix(0..=2, lag, stride).unwrap();
+            assert_eq!(array.dim(), (6, 4), "stride {stride}");
+            assert_eq!(array.as_standard_layout().as_slice().unwrap(), &expected, "stride {stride}");
+        }
     }
 }
