@@ -20,6 +20,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = []
+# No effect; kept so existing `features = ["unsafe"]` still resolve. Remove in 1.0.
 unsafe = []
 ndarray = ["dep:ndarray"]
 

@@ -1,120 +1,12 @@
-//! # timelag — creating time-lagged time series data
-//!
-//! This crate provides the `lag_matrix` and related functions to create time-lagged versions of time series similar
-//! to MATLAB's [`lagmatrix`](https://mathworks.com/help/econ/lagmatrix.html) for time series analysis.
-//!
-//! ## Crate Features
-//!
-//! * `ndarray` - Enables support for [ndarray](https://crates.io/crates/ndarray)'s `Array1` and `Array2` traits.
-//!
-//! ## Example
-//!
-//! For singular time series:
-//!
-//! ```
-//! use timelag::{CreateLagMatrix, lag_matrix};
-//!
-//! let data = [1.0, 2.0, 3.0, 4.0];
-//!
-//! // Using infinity for padding because NaN doesn't equal itself.
-//! let lag = f64::INFINITY;
-//! let padding = f64::INFINITY;
-//!
-//! // Create three lagged versions.
-//! // Use a stride of 5 for the rows, i.e. pad with one extra entry.
-//! let lagged = lag_matrix(&data, 0..=3, lag, 5).unwrap();
-//!
-//! // The function is also available via the CreateLagMatrix.
-//! // All methods take an IntoIterator<Item = usize> for the lags.
-//! let other = data.lag_matrix([0, 1, 2, 3], lag, 5).unwrap();
-//!
-//! assert_eq!(
-//!     lagged,
-//!     &[
-//!         1.0, 2.0, 3.0, 4.0, padding, // original data
-//!         lag, 1.0, 2.0, 3.0, padding, // first lag
-//!         lag, lag, 1.0, 2.0, padding, // second lag
-//!         lag, lag, lag, 1.0, padding, // third lag
-//!     ]
-//! );
-//! assert_eq!(lagged, other);
-//! ```
-//!
-//! For matrices with time series along their rows:
-//!
-//! ```
-//! # use timelag::{lag_matrix_2d, MatrixLayout};
-//! let data = [
-//!      1.0,  2.0,  3.0,  4.0,
-//!     -1.0, -2.0, -3.0, -4.0
-//! ];
-//!
-//! // Using infinity for padding because NaN doesn't equal itself.
-//! let lag = f64::INFINITY;
-//! let padding = f64::INFINITY;
-//!
-//! let lagged = lag_matrix_2d(&data, MatrixLayout::RowMajor(4), 0..=3, lag, 5).unwrap();
-//!
-//! assert_eq!(
-//!     lagged,
-//!     &[
-//!          1.0,  2.0,  3.0,  4.0, padding, // original data
-//!         -1.0, -2.0, -3.0, -4.0, padding,
-//!          lag,  1.0,  2.0,  3.0, padding, // first lag
-//!          lag, -1.0, -2.0, -3.0, padding,
-//!          lag,  lag,  1.0,  2.0, padding, // second lag
-//!          lag,  lag, -1.0, -2.0, padding,
-//!          lag,  lag,  lag,  1.0, padding, // third lag
-//!          lag,  lag,  lag, -1.0, padding,
-//!     ]
-//! );
-//! ```
-//!
-//! For matrices with time series along their columns:
-//!
-//! ```
-//! # use timelag::{lag_matrix_2d, MatrixLayout};
-//! let data = [
-//!     1.0, -1.0,
-//!     2.0, -2.0,
-//!     3.0, -3.0,
-//!     4.0, -4.0
-//! ];
-//!
-//! // Using infinity for padding because NaN doesn't equal itself.
-//! let lag = f64::INFINITY;
-//! let padding = f64::INFINITY;
-//!
-//! // Example row stride of nine: 2 time series × (1 original + 3 lags) + 1 extra padding.
-//! let lagged = lag_matrix_2d(&data, MatrixLayout::ColumnMajor(4), 0..=3, lag, 9).unwrap();
-//!
-//! assert_eq!(
-//!     lagged,
-//!     &[
-//!     //   original
-//!     //   |-----|    first lag
-//!     //   |     |     |-----|    second lag
-//!     //   |     |     |     |     |-----|    third lag
-//!     //   |     |     |     |     |     |     |-----|
-//!     //   ↓     ↓     ↓     ↓     ↓     ↓     ↓     ↓
-//!         1.0, -1.0,  lag,  lag,  lag,  lag,  lag,  lag, padding,
-//!         2.0, -2.0,  1.0, -1.0,  lag,  lag,  lag,  lag, padding,
-//!         3.0, -3.0,  2.0, -2.0,  1.0, -1.0,  lag,  lag, padding,
-//!         4.0, -4.0,  3.0, -3.0,  2.0, -2.0,  1.0, -1.0, padding
-//!     ]
-//! );
-//! ```
-
+#![doc = include_str!("../README.md")]
 // SPDX-FileCopyrightText: 2023 Markus Mayer
 // SPDX-License-Identifier: EUPL-1.2
 
 // only enables the `doc_cfg` feature when
 // the `docsrs` configuration attribute is defined
 #![cfg_attr(docsrs, feature(doc_cfg))]
+#![forbid(unsafe_code)]
 
-// Explicitly allow or forbid unsafe code depending on the feature selection.
-#[cfg_attr(feature = "unsafe", allow(unsafe_code))]
-#[cfg_attr(not(feature = "unsafe"), forbid(unsafe_code))]
 // Enable ndarray based on the feature.
 #[cfg(feature = "ndarray")]
 #[cfg_attr(docsrs, doc(cfg(feature = "ndarray")))]
@@ -122,7 +14,7 @@ mod ndarray_support;
 
 use core::borrow::Borrow;
 use core::fmt::{Display, Formatter};
-use core::ops::{Deref, Range};
+use core::ops::Deref;
 
 #[cfg(feature = "ndarray")]
 #[cfg_attr(docsrs, doc(cfg(feature = "ndarray")))]
@@ -152,16 +44,16 @@ pub struct LagMatrix<T> {
 
 impl<T> LagMatrix<T> {
     /// The number of logical rows in the matrix.
-    /// This value is less than or equal to [`row_stride`].
     ///
     /// Note that the physical row length, i.e. the number of elements
-    /// to skip in order to go the next row, is determined by the [`row_stride`].
+    /// to skip in order to go the next row, is determined by the [`row_stride`](Self::row_stride).
     #[inline(always)]
     pub const fn num_rows(&self) -> usize {
         self.num_rows
     }
 
-    /// The number of columns in the matrix.
+    /// The number of logical columns in the matrix.
+    /// This value is less than or equal to [`row_stride`](Self::row_stride).
     #[inline(always)]
     pub const fn num_cols(&self) -> usize {
         self.num_cols
@@ -188,21 +80,21 @@ impl<T> LagMatrix<T> {
     }
 
     /// The number of elements to skip in order to go from one
-    /// row to another. This value is greater than or equal to [`num_rows`].
+    /// row to another. This value is greater than or equal to [`num_cols`](Self::num_cols).
     #[inline(always)]
     pub const fn row_stride(&self) -> usize {
         self.row_stride
     }
 
     /// Determines whether the matrix is row-major, i.e. time series data
-    /// lies along the columns and lags are produced along the columns.
+    /// lies along the rows and lags are produced along the rows.
     #[inline(always)]
     pub const fn is_row_major(&self) -> bool {
         self.row_major
     }
 
     /// Determines whether the matrix is column-major, i.e. time series data
-    /// lies along the columns and lags are produced along the rows.
+    /// lies along the columns and lags are produced along the columns.
     #[inline(always)]
     pub const fn is_column_major(&self) -> bool {
         !self.row_major
@@ -291,30 +183,7 @@ pub trait CreateLagMatrix<T> {
     /// lagged versions along the rows. With strides `S >= N`, the resulting matrix is of shape `M×S`
     /// with an `M×N` submatrix at `0×0` and padding to the right.
     ///
-    /// ## Example
-    /// ```
-    /// use timelag::prelude::*;
-    ///
-    /// let data = [1.0, 2.0, 3.0, 4.0];
-    ///
-    /// // Using infinity for padding because NaN doesn't equal itself.
-    /// let lag = f64::INFINITY;
-    /// let padding = f64::INFINITY;
-    ///
-    /// // Create three lagged versions.
-    /// // Use a stride of 5 for the rows, i.e. pad with one extra entry.
-    /// let lagged = data.lag_matrix(0..=3, lag, 5).unwrap();
-    ///
-    /// assert_eq!(
-    ///     lagged,
-    ///     &[
-    ///         1.0, 2.0, 3.0, 4.0, padding, // original data
-    ///         lag, 1.0, 2.0, 3.0, padding, // first lag
-    ///         lag, lag, 1.0, 2.0, padding, // second lag
-    ///         lag, lag, lag, 1.0, padding, // third lag
-    ///     ]
-    /// );
-    /// ```
+    /// See [`lag_matrix`] for examples.
     fn lag_matrix<R: IntoIterator<Item = usize>>(
         &self,
         lags: R,
@@ -351,72 +220,7 @@ pub trait CreateLagMatrix<T> {
     /// subsequent lags in subsequent rows. With row strides `M >= D`, the
     /// resulting matrix is of shape `(S·L)×M`.
     ///
-    /// ## Example
-    ///
-    /// For matrices with time series along their rows:
-    ///
-    /// ```
-    /// # use timelag::{lag_matrix_2d, MatrixLayout};
-    /// let data = [
-    ///      1.0,  2.0,  3.0,  4.0,
-    ///     -1.0, -2.0, -3.0, -4.0
-    /// ];
-    ///
-    /// // Using infinity for padding because NaN doesn't equal itself.
-    /// let lag = f64::INFINITY;
-    /// let padding = f64::INFINITY;
-    ///
-    /// let lagged = lag_matrix_2d(&data, MatrixLayout::RowMajor(4), 0..=3, lag, 5).unwrap();
-    ///
-    /// assert_eq!(
-    ///     lagged,
-    ///     &[
-    ///          1.0,  2.0,  3.0,  4.0, padding, // original data
-    ///         -1.0, -2.0, -3.0, -4.0, padding,
-    ///          lag,  1.0,  2.0,  3.0, padding, // first lag
-    ///          lag, -1.0, -2.0, -3.0, padding,
-    ///          lag,  lag,  1.0,  2.0, padding, // second lag
-    ///          lag,  lag, -1.0, -2.0, padding,
-    ///          lag,  lag,  lag,  1.0, padding, // third lag
-    ///          lag,  lag,  lag, -1.0, padding,
-    ///     ]
-    /// );
-    /// ```
-    ///
-    /// For matrices with time series along their columns:
-    ///
-    /// ```
-    /// # use timelag::{lag_matrix_2d, MatrixLayout};
-    /// let data = [
-    ///     1.0, -1.0,
-    ///     2.0, -2.0,
-    ///     3.0, -3.0,
-    ///     4.0, -4.0
-    /// ];
-    ///
-    /// // Using infinity for padding because NaN doesn't equal itself.
-    /// let lag = f64::INFINITY;
-    /// let padding = f64::INFINITY;
-    ///
-    /// // Example row stride of nine: 2 time series × (1 original + 3 lags) + 1 extra padding.
-    /// let lagged = lag_matrix_2d(&data, MatrixLayout::ColumnMajor(4), 0..=3, lag, 9).unwrap();
-    ///
-    /// assert_eq!(
-    ///     lagged,
-    ///     &[
-    ///     //   original
-    ///     //   |-----|    first lag
-    ///     //   |     |     |-----|    second lag
-    ///     //   |     |     |     |     |-----|    third lag
-    ///     //   |     |     |     |     |     |     |-----|
-    ///     //   ↓     ↓     ↓     ↓     ↓     ↓     ↓     ↓
-    ///         1.0, -1.0,  lag,  lag,  lag,  lag,  lag,  lag, padding,
-    ///         2.0, -2.0,  1.0, -1.0,  lag,  lag,  lag,  lag, padding,
-    ///         3.0, -3.0,  2.0, -2.0,  1.0, -1.0,  lag,  lag, padding,
-    ///         4.0, -4.0,  3.0, -3.0,  2.0, -2.0,  1.0, -1.0, padding
-    ///     ]
-    /// );
-    /// ```
+    /// See [`lag_matrix_2d`] for examples.
     fn lag_matrix_2d<R: IntoIterator<Item = usize>>(
         &self,
         layout: MatrixLayout,
@@ -502,53 +306,9 @@ pub fn lag_matrix<T: Copy, R: IntoIterator<Item = usize>>(
     data: &[T],
     lags: R,
     fill: T,
-    mut stride: usize,
+    stride: usize,
 ) -> Result<LagMatrix<T>, LagError> {
-    let lags = Vec::from_iter(lags);
-    let num_lags = lags.len();
-
-    if num_lags == 0 {
-        return Err(LagError::InvalidLags);
-    }
-
-    if data.is_empty() {
-        return Err(LagError::EmptyData);
-    }
-
-    let data_rows = data.len();
-    if num_lags > data_rows {
-        return Err(LagError::LagExceedsValueCount);
-    }
-
-    if stride == 0 {
-        stride = data_rows;
-    }
-
-    if stride < data_rows {
-        return Err(LagError::InvalidStride);
-    }
-
-    let mut lagged = vec![fill; stride * num_lags];
-    for (row, lag) in lags.into_iter().enumerate() {
-        let lagged_offset = row * stride + lag;
-        let lagged_rows = data_rows - lag;
-        let lagged_end = lagged_offset + lagged_rows;
-        let src = &data[0..lagged_rows];
-        lagged[lagged_offset..lagged_end].copy_from_slice(src);
-    }
-
-    let matrix = LagMatrix {
-        data: lagged,
-        num_rows: num_lags,
-        num_cols: data_rows,
-        series_length: data_rows,
-        row_stride: stride,
-        series_count: 1,
-        num_lags,
-        row_major: true,
-    };
-
-    Ok(matrix)
+    lag_matrix_2d(data, MatrixLayout::RowMajor(data.len()), lags, fill, stride)
 }
 
 /// Describes the layout of the data matrix.
@@ -680,7 +440,7 @@ pub fn lag_matrix_2d<T: Copy, R: IntoIterator<Item = usize>>(
     layout: MatrixLayout,
     lags: R,
     fill: T,
-    mut row_stride: usize,
+    row_stride: usize,
 ) -> Result<LagMatrix<T>, LagError> {
     let lags = Vec::from_iter(lags);
     let num_lags = lags.len();
@@ -694,7 +454,11 @@ pub fn lag_matrix_2d<T: Copy, R: IntoIterator<Item = usize>>(
     }
 
     let series_length = layout.len();
-    if num_lags > series_length {
+    if series_length == 0 {
+        return Err(LagError::InvalidLength);
+    }
+
+    if lags.iter().any(|&lag| lag > series_length) {
         return Err(LagError::LagExceedsValueCount);
     }
 
@@ -703,12 +467,14 @@ pub fn lag_matrix_2d<T: Copy, R: IntoIterator<Item = usize>>(
         return Err(LagError::InvalidLength);
     }
 
-    if row_stride == 0 {
-        row_stride = num_series * lags.len();
-    }
-
     Ok(match layout {
         MatrixLayout::RowMajor(_) => {
+            let row_stride = if row_stride == 0 {
+                series_length
+            } else {
+                row_stride
+            };
+
             if row_stride < series_length {
                 return Err(LagError::InvalidStride);
             }
@@ -721,17 +487,11 @@ pub fn lag_matrix_2d<T: Copy, R: IntoIterator<Item = usize>>(
                 for s in 0..num_series {
                     let data_start = s * series_length;
                     let data_end = (s + 1) * series_length - lag;
-
                     let lagged_offset = set_offset + s * row_stride + lag;
-                    let lagged_rows = series_length - lag;
-                    let lagged_end = lagged_offset + lagged_rows;
+                    let lagged_end = lagged_offset + (series_length - lag);
 
-                    copy_range(
-                        data_matrix,
-                        &mut lagged,
-                        data_start..data_end,
-                        lagged_offset..lagged_end,
-                    );
+                    lagged[lagged_offset..lagged_end]
+                        .copy_from_slice(&data_matrix[data_start..data_end]);
                 }
             }
 
@@ -747,6 +507,12 @@ pub fn lag_matrix_2d<T: Copy, R: IntoIterator<Item = usize>>(
             }
         }
         MatrixLayout::ColumnMajor(_) => {
+            let row_stride = if row_stride == 0 {
+                num_series * num_lags
+            } else {
+                row_stride
+            };
+
             if row_stride < num_series * num_lags {
                 return Err(LagError::InvalidStride);
             }
@@ -759,16 +525,11 @@ pub fn lag_matrix_2d<T: Copy, R: IntoIterator<Item = usize>>(
                 for s in 0..(series_length - lag) {
                     let data_start = s * num_series;
                     let data_end = (s + 1) * num_series;
-
                     let lagged_offset = set_offset + (s + lag) * row_stride;
                     let lagged_end = lagged_offset + num_series;
 
-                    copy_range(
-                        data_matrix,
-                        &mut lagged,
-                        data_start..data_end,
-                        lagged_offset..lagged_end,
-                    );
+                    lagged[lagged_offset..lagged_end]
+                        .copy_from_slice(&data_matrix[data_start..data_end]);
                 }
             }
 
@@ -786,20 +547,6 @@ pub fn lag_matrix_2d<T: Copy, R: IntoIterator<Item = usize>>(
     })
 }
 
-fn copy_range<T: Copy>(src: &[T], dst: &mut [T], src_range: Range<usize>, dst_range: Range<usize>) {
-    if cfg!(feature = "unsafe") {
-        unsafe {
-            let src: &[T] = src.get_unchecked(src_range);
-            let dst: &mut [T] = dst.get_unchecked_mut(dst_range);
-            dst.copy_from_slice(src);
-        }
-    } else {
-        let src: &[T] = &src[src_range];
-        let dst: &mut [T] = &mut dst[dst_range];
-        dst.copy_from_slice(src);
-    }
-}
-
 /// An error during creation of a lagged data matrix.
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub enum LagError {
@@ -807,7 +554,7 @@ pub enum LagError {
     InvalidLags,
     /// The data slice was empty.
     EmptyData,
-    /// The number of lags is greater than the number of data points.
+    /// A lag is greater than the length of the time series.
     LagExceedsValueCount,
     /// The row/column stride is less than the number of elements.
     InvalidStride,
@@ -843,7 +590,7 @@ impl Display for LagError {
                 "The data is in an invalid (e.g. non-contiguous) memory layout"
             ),
             LagError::InvalidLags => write!(f, "Invalid or no lags were specified"),
-            LagError::EmptyData => write!(f, "TThe data slice was emptyt"),
+            LagError::EmptyData => write!(f, "The data slice was empty"),
         }
     }
 }
@@ -1138,5 +885,63 @@ mod tests {
         assert_eq!(matrix.num_rows(), 1000);
         assert_eq!(matrix.num_cols(), 20000);
         assert!(matrix.is_row_major());
+    }
+
+    #[test]
+    fn test_invalid_input() {
+        let data = [1.0, 2.0, 3.0];
+
+        assert_eq!(lag_matrix(&data, [], 0.0, 0), Err(LagError::InvalidLags));
+        assert_eq!(
+            lag_matrix(&[] as &[f64], [0], 0.0, 0),
+            Err(LagError::EmptyData)
+        );
+        assert_eq!(
+            lag_matrix(&data, [4], 0.0, 0),
+            Err(LagError::LagExceedsValueCount)
+        );
+        assert_eq!(lag_matrix(&data, [0], 0.0, 2), Err(LagError::InvalidStride));
+
+        for layout in [MatrixLayout::RowMajor(3), MatrixLayout::ColumnMajor(3)] {
+            assert_eq!(
+                lag_matrix_2d(&data, layout, [4], 0.0, 0),
+                Err(LagError::LagExceedsValueCount)
+            );
+        }
+
+        assert_eq!(
+            lag_matrix_2d(&data, MatrixLayout::RowMajor(0), [0], 0.0, 0),
+            Err(LagError::InvalidLength)
+        );
+        assert_eq!(
+            lag_matrix_2d(&data, MatrixLayout::RowMajor(2), [0], 0.0, 0),
+            Err(LagError::InvalidLength)
+        );
+    }
+
+    #[test]
+    fn test_lag_equal_to_length_and_duplicate_lags() {
+        let lag = f64::INFINITY;
+
+        let full = lag_matrix(&[1.0, 2.0], [2], lag, 0).unwrap();
+        assert_eq!(full, &[lag, lag]);
+
+        let duplicates = lag_matrix(&[1.0, 2.0], [0, 0, 0], lag, 0).unwrap();
+        assert_eq!(duplicates, &[1.0, 2.0, 1.0, 2.0, 1.0, 2.0]);
+    }
+
+    #[test]
+    #[rustfmt::skip]
+    fn test_lag_2d_rowwise_default_stride() {
+        let lag = f64::INFINITY;
+
+        let single = lag_matrix_2d(&[1.0, 2.0, 3.0, 4.0], MatrixLayout::RowMajor(4), 0..=1, lag, 0).unwrap();
+        assert_eq!(single.row_stride(), 4);
+        assert_eq!(single, &[1.0, 2.0, 3.0, 4.0, lag, 1.0, 2.0, 3.0]);
+
+        let data = [1.0, 2.0, 3.0, 4.0, -1.0, -2.0, -3.0, -4.0];
+        let multi = lag_matrix_2d(&data, MatrixLayout::RowMajor(4), 0..=2, lag, 0).unwrap();
+        assert_eq!(multi.row_stride(), 4);
+        assert_eq!(multi.len(), 2 * 3 * 4);
     }
 }
