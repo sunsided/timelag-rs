@@ -32,13 +32,21 @@ pub mod prelude {
 /// A matrix of time-lagged values.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LagMatrix<T> {
+    /// The matrix elements, row after row. Each row has `row_stride` elements.
     data: Vec<T>,
+    /// The number of logical rows.
     num_rows: usize,
+    /// The number of logical columns. Never more than `row_stride`.
     num_cols: usize,
+    /// The length of each source time series.
     series_length: usize,
+    /// The number of source time series.
     series_count: usize,
+    /// The number of lags, including duplicate lag values.
     num_lags: usize,
+    /// The number of elements from the start of one row to the start of the next row.
     row_stride: usize,
+    /// `true` if each row holds one lagged series, `false` if each column holds one.
     row_major: bool,
 }
 
@@ -47,60 +55,69 @@ impl<T> LagMatrix<T> {
     ///
     /// Note that the physical row length, i.e. the number of elements
     /// to skip in order to go the next row, is determined by the [`row_stride`](Self::row_stride).
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub const fn num_rows(&self) -> usize {
         self.num_rows
     }
 
     /// The number of logical columns in the matrix.
     /// This value is less than or equal to [`row_stride`](Self::row_stride).
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub const fn num_cols(&self) -> usize {
         self.num_cols
     }
 
     /// The number of time series captured by the matrix.
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub const fn series_count(&self) -> usize {
         self.series_count
     }
 
     /// The length of each time series captured by the matrix.
     /// This represents the length of the original series at lag zero.
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub const fn series_length(&self) -> usize {
         self.series_length
     }
 
     /// The number of lags represented in the matrix.
     /// This represents solely the number of different lag values used, but not their value.
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub const fn num_lags(&self) -> usize {
         self.num_lags
     }
 
     /// The number of elements to skip in order to go from one
     /// row to another. This value is greater than or equal to [`num_cols`](Self::num_cols).
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub const fn row_stride(&self) -> usize {
         self.row_stride
     }
 
     /// Determines whether the matrix is row-major, i.e. time series data
     /// lies along the rows and lags are produced along the rows.
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub const fn is_row_major(&self) -> bool {
         self.row_major
     }
 
     /// Determines whether the matrix is column-major, i.e. time series data
     /// lies along the columns and lags are produced along the columns.
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub const fn is_column_major(&self) -> bool {
         !self.row_major
     }
 
     /// Obtains the matrix layout.
+    #[must_use]
     pub const fn matrix_layout(&self) -> MatrixLayout {
         if self.row_major {
             MatrixLayout::RowMajor(self.series_length)
@@ -110,21 +127,22 @@ impl<T> LagMatrix<T> {
     }
 
     /// Converts this [`LagMatrix`] into a vector.
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub fn into_vec(self) -> Vec<T> {
         self.data
     }
 }
 
 impl<T> From<LagMatrix<T>> for Vec<T> {
-    #[inline(always)]
+    #[inline]
     fn from(value: LagMatrix<T>) -> Self {
         value.data
     }
 }
 
 impl<T> From<LagMatrix<T>> for Box<[T]> {
-    #[inline(always)]
+    #[inline]
     fn from(value: LagMatrix<T>) -> Self {
         value.data.into_boxed_slice()
     }
@@ -133,7 +151,7 @@ impl<T> From<LagMatrix<T>> for Box<[T]> {
 impl<T> Deref for LagMatrix<T> {
     type Target = [T];
 
-    #[inline(always)]
+    #[inline]
     fn deref(&self) -> &Self::Target {
         &self.data
     }
@@ -153,7 +171,7 @@ where
     S: AsRef<[T]>,
     T: PartialEq,
 {
-    #[inline(always)]
+    #[inline]
     fn eq(&self, other: &S) -> bool {
         self.data.eq(other.as_ref())
     }
@@ -173,8 +191,8 @@ pub trait CreateLagMatrix<T> {
     /// * `lags` - The number of lagged versions to create.
     /// * `fill` - The value to use to fill in lagged gaps.
     /// * `stride` - The number of elements between lagged versions in the resulting vector.
-    ///            If set to `0` or `data.len()`, no padding is introduced. Values larger than
-    ///            `data.len()` creates padding entries set to the `fill` value.
+    ///   If set to `0`, no padding is introduced. Values larger than the minimum
+    ///   create padding entries set to the `fill` value.
     ///
     /// ## Returns
     /// A vector containing lagged copies of the original data, or an error.
@@ -182,6 +200,10 @@ pub trait CreateLagMatrix<T> {
     /// For `N` datapoints and `M` lags, the result can be interpreted as an `M×N` matrix with
     /// lagged versions along the rows. With strides `S >= N`, the resulting matrix is of shape `M×S`
     /// with an `M×N` submatrix at `0×0` and padding to the right.
+    ///
+    /// # Errors
+    ///
+    /// See [`lag_matrix_2d`](crate::lag_matrix_2d#errors).
     ///
     /// See [`lag_matrix`] for examples.
     fn lag_matrix<R: IntoIterator<Item = usize>>(
@@ -195,7 +217,7 @@ pub trait CreateLagMatrix<T> {
     ///
     /// This function creates lagged copies of the provided data and pads them with a placeholder value.
     /// The source data is interpreted as multiple time series with increasing time steps for every
-    /// subsequent element along either a matrix row or colum; as a result, earlier (lower index)
+    /// subsequent element along either a matrix row or column; as a result, earlier (lower index)
     /// elements of the source array will be retained while later (higher index) elements will be
     /// dropped with each lag. Lagged versions are prepended with the placeholder.
     ///
@@ -204,8 +226,8 @@ pub trait CreateLagMatrix<T> {
     /// * `layout` - The matrix layout, specifying column- or row-major order and the series length.
     /// * `fill` - The value to use to fill in lagged gaps.
     /// * `row_stride` - The number of elements along a row of the matrix.
-    ///            If set to `0` or `data.len()`, no padding is introduced. Values larger than
-    ///            `data.len()` creates padding entries set to the `fill` value.
+    ///   If set to `0`, no padding is introduced. Values larger than the minimum
+    ///   create padding entries set to the `fill` value.
     ///
     /// ## Returns
     /// A vector containing lagged copies of the original data, or an error.
@@ -219,6 +241,10 @@ pub trait CreateLagMatrix<T> {
     /// interpreted as an `(S·L)×D` matrix with different time series along the rows and
     /// subsequent lags in subsequent rows. With row strides `M >= D`, the
     /// resulting matrix is of shape `(S·L)×M`.
+    ///
+    /// # Errors
+    ///
+    /// See [`lag_matrix_2d`](crate::lag_matrix_2d#errors).
     ///
     /// See [`lag_matrix_2d`] for examples.
     fn lag_matrix_2d<R: IntoIterator<Item = usize>>(
@@ -235,7 +261,7 @@ where
     S: Borrow<[T]>,
     T: Copy,
 {
-    #[inline(always)]
+    #[inline]
     fn lag_matrix<R: IntoIterator<Item = usize>>(
         &self,
         lags: R,
@@ -245,7 +271,7 @@ where
         lag_matrix(self.borrow(), lags, fill, stride)
     }
 
-    #[inline(always)]
+    #[inline]
     fn lag_matrix_2d<R: IntoIterator<Item = usize>>(
         &self,
         layout: MatrixLayout,
@@ -269,8 +295,8 @@ where
 /// * `lags` - The number of lagged versions to create.
 /// * `fill` - The value to use to fill in lagged gaps.
 /// * `stride` - The number of elements between lagged versions in the resulting vector.
-///            If set to `0` or `data.len()`, no padding is introduced. Values larger than
-///            `data.len()` creates padding entries set to the `fill` value.
+///   If set to `0`, no padding is introduced. Values larger than the minimum
+///   create padding entries set to the `fill` value.
 ///
 /// ## Returns
 /// A vector containing lagged copies of the original data, or an error.
@@ -278,6 +304,9 @@ where
 /// For `D` data points and `L` lags, the result can be interpreted as an `L×D` matrix with
 /// lagged versions along the rows. With strides `S >= D`, the resulting matrix is of shape `L×S`
 /// with an `L×D` submatrix at `0×0` and padding to the right.
+///
+/// ## Errors
+/// See [`lag_matrix_2d`]. A single series of length `data.len()` has the same error conditions.
 ///
 /// ## Example
 /// ```
@@ -327,14 +356,17 @@ pub enum MatrixLayout {
 }
 
 impl MatrixLayout {
-    pub fn len(&self) -> usize {
+    /// Returns the length of each time series in the layout.
+    #[must_use]
+    pub const fn len(&self) -> usize {
         match self {
-            MatrixLayout::RowMajor(len) => *len,
-            MatrixLayout::ColumnMajor(len) => *len,
+            MatrixLayout::RowMajor(len) | MatrixLayout::ColumnMajor(len) => *len,
         }
     }
 
-    pub fn is_empty(&self) -> bool {
+    /// Returns `true` if the time series in the layout have no elements.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
         self.len() == 0
     }
 }
@@ -343,7 +375,7 @@ impl MatrixLayout {
 ///
 /// This function creates lagged copies of the provided data and pads them with a placeholder value.
 /// The source data is interpreted as multiple time series with increasing time steps for every
-/// subsequent element along either a matrix row or colum; as a result, earlier (lower index)
+/// subsequent element along either a matrix row or column; as a result, earlier (lower index)
 /// elements of the source array will be retained while later (higher index) elements will be
 /// dropped with each lag. Lagged versions are prepended with the placeholder.
 ///
@@ -353,8 +385,8 @@ impl MatrixLayout {
 /// * `layout` - The matrix layout, specifying column- or row-major order and the series length.
 /// * `fill` - The value to use to fill in lagged gaps.
 /// * `row_stride` - The number of elements along a row of the matrix.
-///            If set to `0` or `data.len()`, no padding is introduced. Values larger than
-///            `data.len()` creates padding entries set to the `fill` value.
+///   If set to `0`, no padding is introduced. Values larger than the minimum
+///   create padding entries set to the `fill` value.
 ///
 /// ## Returns
 /// A vector containing lagged copies of the original data, or an error.
@@ -368,6 +400,16 @@ impl MatrixLayout {
 /// interpreted as an `(S·L)×D` matrix with different time series along the rows and
 /// subsequent lags in subsequent rows. With row strides `M >= D`, the
 /// resulting matrix is of shape `(S·L)×M`.
+///
+/// ## Errors
+///
+/// - [`LagError::InvalidLags`] if `lags` is empty.
+/// - [`LagError::EmptyData`] if `data_matrix` is empty.
+/// - [`LagError::InvalidLength`] if the series length is `0`, or if the length of
+///   `data_matrix` is not a multiple of the series length.
+/// - [`LagError::LagExceedsValueCount`] if a lag is greater than the series length.
+/// - [`LagError::InvalidStride`] if `row_stride` is not `0` and less than one output row, or if
+///   the output size does not fit into memory.
 ///
 /// ## Example
 ///
@@ -443,108 +485,190 @@ pub fn lag_matrix_2d<T: Copy, R: IntoIterator<Item = usize>>(
     row_stride: usize,
 ) -> Result<LagMatrix<T>, LagError> {
     let lags = Vec::from_iter(lags);
-    let num_lags = lags.len();
+    let dims = Dimensions::validate(data_matrix, layout, &lags)?;
 
-    if num_lags == 0 {
-        return Err(LagError::InvalidLags);
-    }
-
-    if data_matrix.is_empty() {
-        return Err(LagError::EmptyData);
-    }
-
-    let series_length = layout.len();
-    if series_length == 0 {
-        return Err(LagError::InvalidLength);
-    }
-
-    if lags.iter().any(|&lag| lag > series_length) {
-        return Err(LagError::LagExceedsValueCount);
-    }
-
-    let num_series = data_matrix.len() / series_length;
-    if num_series * series_length != data_matrix.len() {
-        return Err(LagError::InvalidLength);
-    }
-
-    Ok(match layout {
-        MatrixLayout::RowMajor(_) => {
-            let row_stride = if row_stride == 0 {
-                series_length
-            } else {
-                row_stride
-            };
-
-            if row_stride < series_length {
-                return Err(LagError::InvalidStride);
-            }
-
-            let mut lagged = vec![fill; num_series * row_stride * num_lags];
-            for (set, lag) in lags.into_iter().enumerate() {
-                let set_offset = set * num_series * row_stride;
-
-                // Each series is shifted by the same lag.
-                for s in 0..num_series {
-                    let data_start = s * series_length;
-                    let data_end = (s + 1) * series_length - lag;
-                    let lagged_offset = set_offset + s * row_stride + lag;
-                    let lagged_end = lagged_offset + (series_length - lag);
-
-                    lagged[lagged_offset..lagged_end]
-                        .copy_from_slice(&data_matrix[data_start..data_end]);
-                }
-            }
-
-            LagMatrix {
-                data: lagged,
-                num_rows: num_series * num_lags,
-                num_cols: series_length,
-                series_length,
-                series_count: num_series,
-                num_lags,
-                row_stride,
-                row_major: true,
-            }
-        }
+    match layout {
+        MatrixLayout::RowMajor(_) => lag_row_major(data_matrix, &lags, dims, fill, row_stride),
         MatrixLayout::ColumnMajor(_) => {
-            let row_stride = if row_stride == 0 {
-                num_series * num_lags
-            } else {
-                row_stride
-            };
+            lag_column_major(data_matrix, &lags, dims, fill, row_stride)
+        }
+    }
+}
 
-            if row_stride < num_series * num_lags {
-                return Err(LagError::InvalidStride);
-            }
+/// The validated dimensions of the input to [`lag_matrix_2d`].
+#[derive(Debug, Clone, Copy)]
+struct Dimensions {
+    /// The length of each time series. Always at least 1, and never less than a lag.
+    series_length: usize,
+    /// The number of time series. Always at least 1.
+    series_count: usize,
+    /// The number of lags. Always at least 1.
+    num_lags: usize,
+    /// The number of lagged series in the output: `series_count * num_lags`.
+    lagged_count: usize,
+}
 
-            let mut lagged = vec![fill; row_stride * series_length];
-            for (set, lag) in lags.into_iter().enumerate() {
-                let set_offset = set * num_series;
+impl Dimensions {
+    /// Checks the input of [`lag_matrix_2d`] and returns its dimensions.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors that [`lag_matrix_2d`] lists, except the stride errors.
+    fn validate<T>(data: &[T], layout: MatrixLayout, lags: &[usize]) -> Result<Self, LagError> {
+        if lags.is_empty() {
+            return Err(LagError::InvalidLags);
+        }
 
-                // Each series is shifted by the same lag.
-                for s in 0..(series_length - lag) {
-                    let data_start = s * num_series;
-                    let data_end = (s + 1) * num_series;
-                    let lagged_offset = set_offset + (s + lag) * row_stride;
-                    let lagged_end = lagged_offset + num_series;
+        if data.is_empty() {
+            return Err(LagError::EmptyData);
+        }
 
-                    lagged[lagged_offset..lagged_end]
-                        .copy_from_slice(&data_matrix[data_start..data_end]);
-                }
-            }
+        let series_length = layout.len();
+        if series_length == 0 {
+            return Err(LagError::InvalidLength);
+        }
 
-            LagMatrix {
-                data: lagged,
-                num_cols: num_series * num_lags,
-                num_rows: series_length,
-                series_length,
-                series_count: num_series,
-                num_lags,
-                row_stride,
-                row_major: false,
+        if lags.iter().any(|&lag| lag > series_length) {
+            return Err(LagError::LagExceedsValueCount);
+        }
+
+        let chunks = data.chunks_exact(series_length);
+        if !chunks.remainder().is_empty() {
+            return Err(LagError::InvalidLength);
+        }
+
+        let series_count = chunks.len();
+        let lagged_count = series_count
+            .checked_mul(lags.len())
+            .ok_or(LagError::InvalidStride)?;
+
+        Ok(Self {
+            series_length,
+            series_count,
+            num_lags: lags.len(),
+            lagged_count,
+        })
+    }
+}
+
+/// Lags series that lie along the rows of `data`. See [`lag_matrix_2d`].
+///
+/// The output has one row per lag and series, in the order of `lags`.
+///
+/// # Errors
+///
+/// Returns [`LagError::InvalidStride`] if the stride is too small or the output is too large.
+fn lag_row_major<T: Copy>(
+    data: &[T],
+    lags: &[usize],
+    dims: Dimensions,
+    fill: T,
+    row_stride: usize,
+) -> Result<LagMatrix<T>, LagError> {
+    let row_stride = resolve_stride(row_stride, dims.series_length)?;
+    let mut lagged = filled_vec(dims.lagged_count, row_stride, fill)?;
+
+    let sources = lags.iter().flat_map(|&lag| {
+        data.chunks_exact(dims.series_length)
+            .map(move |series| (lag, series))
+    });
+
+    for (row, (lag, series)) in lagged.chunks_exact_mut(row_stride).zip(sources) {
+        // The row takes the series values from column `lag` to the series end.
+        let targets = row.iter_mut().take(dims.series_length).skip(lag);
+        copy_into(targets, series);
+    }
+
+    Ok(LagMatrix {
+        data: lagged,
+        num_rows: dims.lagged_count,
+        num_cols: dims.series_length,
+        series_length: dims.series_length,
+        series_count: dims.series_count,
+        num_lags: dims.num_lags,
+        row_stride,
+        row_major: true,
+    })
+}
+
+/// Lags series that lie along the columns of `data`. See [`lag_matrix_2d`].
+///
+/// The output has one row per time step, and one column per lag and series.
+///
+/// # Errors
+///
+/// Returns [`LagError::InvalidStride`] if the stride is too small or the output is too large.
+fn lag_column_major<T: Copy>(
+    data: &[T],
+    lags: &[usize],
+    dims: Dimensions,
+    fill: T,
+    row_stride: usize,
+) -> Result<LagMatrix<T>, LagError> {
+    let row_stride = resolve_stride(row_stride, dims.lagged_count)?;
+    let mut lagged = filled_vec(dims.series_length, row_stride, fill)?;
+
+    for (set, &lag) in lags.iter().enumerate() {
+        // Output row `time + lag` takes input row `time`; the first `lag` rows keep `fill`.
+        let output_rows = lagged.chunks_exact_mut(row_stride).skip(lag);
+        let input_rows = data.chunks_exact(dims.series_count);
+
+        for (output_row, input_row) in output_rows.zip(input_rows) {
+            if let Some(block) = output_row.chunks_exact_mut(dims.series_count).nth(set) {
+                copy_into(block.iter_mut(), input_row);
             }
         }
+    }
+
+    Ok(LagMatrix {
+        data: lagged,
+        num_rows: dims.series_length,
+        num_cols: dims.lagged_count,
+        series_length: dims.series_length,
+        series_count: dims.series_count,
+        num_lags: dims.num_lags,
+        row_stride,
+        row_major: false,
     })
+}
+
+/// Returns the row stride to use: `requested`, or `minimum` if `requested` is `0`.
+///
+/// # Errors
+///
+/// Returns [`LagError::InvalidStride`] if `requested` is not `0` and less than `minimum`.
+fn resolve_stride(requested: usize, minimum: usize) -> Result<usize, LagError> {
+    match requested {
+        0 => Ok(minimum),
+        stride if stride < minimum => Err(LagError::InvalidStride),
+        stride => Ok(stride),
+    }
+}
+
+/// Allocates `rows * row_stride` elements, all set to `fill`.
+///
+/// # Errors
+///
+/// Returns [`LagError::InvalidStride`] if the size overflows `usize` or the allocation fails.
+fn filled_vec<T: Copy>(rows: usize, row_stride: usize, fill: T) -> Result<Vec<T>, LagError> {
+    let len = rows
+        .checked_mul(row_stride)
+        .ok_or(LagError::InvalidStride)?;
+
+    let mut buffer = Vec::new();
+    buffer
+        .try_reserve_exact(len)
+        .map_err(|_| LagError::InvalidStride)?;
+    buffer.resize(len, fill);
+
+    Ok(buffer)
+}
+
+/// Copies `source` into `targets`, element by element, until one of the two ends.
+fn copy_into<'a, T: Copy + 'a>(targets: impl Iterator<Item = &'a mut T>, source: &[T]) {
+    for (target, &value) in targets.zip(source) {
+        *target = value;
+    }
 }
 
 /// An error during creation of a lagged data matrix.
@@ -556,7 +680,7 @@ pub enum LagError {
     EmptyData,
     /// A lag is greater than the length of the time series.
     LagExceedsValueCount,
-    /// The row/column stride is less than the number of elements.
+    /// The row stride is less than one output row, or the output size does not fit into memory.
     InvalidStride,
     /// The number of data points does not match the row/column length specified.
     InvalidLength,
@@ -578,7 +702,7 @@ impl Display for LagError {
             LagError::InvalidStride => {
                 write!(
                     f,
-                    "The specified stride value must be greater than or equal to the number of elements in the data"
+                    "The row stride is less than one output row, or the output is too large"
                 )
             }
             LagError::InvalidLength => write!(
@@ -597,6 +721,8 @@ impl Display for LagError {
 
 #[cfg(test)]
 mod tests {
+    //! Unit tests for the lag matrix functions and their error cases.
+
     use super::*;
 
     #[test]
@@ -868,7 +994,7 @@ mod tests {
 
     #[test]
     fn test_lag_matrix_2d_long_series_rowwise() {
-        let long_data_rowwise: Vec<f64> = (0..20_000).map(|i| i as f64).collect();
+        let long_data_rowwise: Vec<f64> = (0..20_000).map(f64::from).collect();
         let lag = f64::INFINITY;
 
         // Run the lag_matrix_2d function and check that it does not return an error
@@ -892,9 +1018,12 @@ mod tests {
         let data = [1.0, 2.0, 3.0];
 
         assert_eq!(lag_matrix(&data, [], 0.0, 0), Err(LagError::InvalidLags));
+        assert_eq!(lag_matrix(&[0.0; 0], [0], 0.0, 0), Err(LagError::EmptyData));
+
+        // The output size `rows * stride` overflows usize.
         assert_eq!(
-            lag_matrix(&[] as &[f64], [0], 0.0, 0),
-            Err(LagError::EmptyData)
+            lag_matrix(&data, [0, 1], 0.0, usize::MAX),
+            Err(LagError::InvalidStride)
         );
         assert_eq!(
             lag_matrix(&data, [4], 0.0, 0),

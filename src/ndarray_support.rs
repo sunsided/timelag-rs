@@ -1,6 +1,8 @@
-use crate::{lag_matrix, lag_matrix_2d, LagError, LagMatrix, MatrixLayout};
-use ndarray::prelude::*;
+//! [`ndarray`] support: lag matrices from [`Array1`] and [`Array2`] values.
+
+use crate::{LagError, LagMatrix, MatrixLayout, lag_matrix, lag_matrix_2d};
 use ndarray::Array1;
+use ndarray::prelude::*;
 
 /// Provides the [`lag_matrix`](LagMatrixFromArray::lag_matrix) function for [`Array1`] and [`Array2`] types.
 pub trait LagMatrixFromArray<A>
@@ -18,8 +20,8 @@ where
     /// * `lags` - The number of lagged versions to create.
     /// * `fill` - The value to use to fill in lagged gaps.
     /// * `stride` - The number of elements between lagged versions in the resulting vector.
-    ///            If set to `0` or `data.len()`, no padding is introduced. Values larger than
-    ///            `data.len()` creates padding entries set to the `fill` value.
+    ///   If set to `0`, no padding is introduced. Values larger than the minimum
+    ///   create padding entries set to the `fill` value.
     ///
     /// ## Returns
     /// A vector containing lagged copies of the original data, or an error.
@@ -27,6 +29,11 @@ where
     /// For `N` data points and `M` lags, the result can be interpreted as an `M×N` matrix with
     /// lagged versions along the rows. With strides `S >= N`, the resulting matrix is of shape `M×S`
     /// with an `M×N` submatrix at `0×0` and padding to the right.
+    ///
+    /// # Errors
+    ///
+    /// - [`LagError::InvalidMemoryLayout`] if an [`Array1`] is not contiguous.
+    /// - The errors of [`lag_matrix_2d`](crate::lag_matrix_2d#errors).
     ///
     /// ## Example
     /// ```
@@ -126,14 +133,27 @@ where
 
 /// Converts a row-major [`LagMatrix`] into an [`Array2`] of shape `num_rows × num_cols`,
 /// using the matrix's row stride to skip any padding.
+///
+/// # Panics
+///
+/// Panics if `matrix` is column-major, or if its data does not hold `num_rows` rows of
+/// `row_stride` elements. [`lag_matrix_2d`] always returns a matrix that satisfies both.
 fn make_array<A>(matrix: LagMatrix<A>) -> Array2<A> {
-    debug_assert!(matrix.is_row_major());
+    debug_assert!(
+        matrix.is_row_major(),
+        "the ndarray adapters only produce row-major lag matrices"
+    );
+
     let shape = (matrix.num_rows, matrix.num_cols).strides((matrix.row_stride, 1));
-    Array2::from_shape_vec(shape, matrix.data).expect("the shape is valid")
+    Array2::from_shape_vec(shape, matrix.data).expect(
+        "lag_matrix_2d returns num_rows rows of row_stride elements, num_cols <= row_stride",
+    )
 }
 
 #[cfg(test)]
 mod tests {
+    //! Unit tests for the ndarray adapters.
+
     use super::*;
 
     #[test]
