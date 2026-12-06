@@ -1,7 +1,11 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+//! Criterion benchmarks for [`lag_matrix`] and [`lag_matrix_2d`].
+
+use criterion::Criterion;
+use std::hint::black_box;
 use timelag::{lag_matrix, lag_matrix_2d, MatrixLayout};
 
-pub fn benchmark_lag_matrix(c: &mut Criterion) {
+/// Benchmarks [`lag_matrix`] on a short series with different strides.
+fn benchmark_lag_matrix(c: &mut Criterion) {
     let data = [42.0, 40.0, 38.0, 36.0];
     let lag = f64::INFINITY;
 
@@ -42,7 +46,8 @@ pub fn benchmark_lag_matrix(c: &mut Criterion) {
     });
 }
 
-pub fn benchmark_lag_matrix_2d(c: &mut Criterion) {
+/// Benchmarks [`lag_matrix_2d`] in both layouts, and on one long row-major series.
+fn benchmark_lag_matrix_2d(c: &mut Criterion) {
     let data_rowwise = [1.0, 2.0, 3.0, 4.0, -1.0, -2.0, -3.0, -4.0];
     let data_columnwise = [1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0];
     let lag = f64::INFINITY;
@@ -116,5 +121,14 @@ pub fn benchmark_lag_matrix_2d(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, benchmark_lag_matrix, benchmark_lag_matrix_2d);
-criterion_main!(benches);
+/// Runs every benchmark in this file with criterion's command-line flags.
+///
+/// A plain `main` replaces `criterion_group!` and `criterion_main!`, because those macros
+/// generate functions without doc comments.
+fn main() {
+    let mut criterion = Criterion::default().configure_from_args();
+
+    benchmark_lag_matrix(&mut criterion);
+    benchmark_lag_matrix_2d(&mut criterion);
+    criterion.final_summary();
+}

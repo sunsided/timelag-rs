@@ -10,6 +10,7 @@ license = "EUPL-1.2"
 readme = "README.md"
 edition = "2021"
 rust-version = "1.85"
+resolver = "3"
 
 [[bench]]
 name = "benchmark"
@@ -30,3 +31,4 @@ ndarray = { version = "0.16.1", optional = true }
 
 [dev-dependencies]
 criterion = "0.5.1"
+proptest = "1.11.0"

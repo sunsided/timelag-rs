@@ -1,0 +1,25 @@
+[package]
+name = "timelag-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+# Keep this crate out of the root workspace.
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1.5.0", features = ["derive"] }
+libfuzzer-sys = "0.4"
+
+[dependencies.timelag]
+path = ".."
+
+[[bin]]
+name = "lag_matrix_2d"
+path = "fuzz_targets/lag_matrix_2d.rs"
+test = false
+doc = false
+bench = false
