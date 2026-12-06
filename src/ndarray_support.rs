@@ -109,7 +109,8 @@ where
         fill: A,
         stride: usize,
     ) -> Result<Array2<A>, LagError> {
-        // Copies only if the array is not already in standard (row-major) layout.
+        // Always row-major, so rows are the series whatever the input's memory order
+        // (e.g. Fortran order or negative strides). Copies only if the input isn't already.
         let standard = self.as_standard_layout();
         let slice = standard.as_slice().ok_or(LagError::InvalidMemoryLayout)?;
         let lagged = lag_matrix_2d(
