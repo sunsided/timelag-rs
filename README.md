@@ -1,19 +1,28 @@
 # timelag — creating time-lagged time series data
 
-[![Crates.io](https://img.shields.io/crates/v/timelag)](https://crates.io/crates/timelag)
-[![Crates.io](https://img.shields.io/crates/l/timelag)](https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12)
-[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/sunsided/timelag-rs/ci.yml)](https://github.com/sunsided/timelag-rs/actions/workflows/ci.yml)
-[![docs.rs](https://img.shields.io/docsrs/timelag)](https://docs.rs/timelag/)
-[![Safety Dance][safety-image]][safety-link]
-[![codecov](https://codecov.io/gh/sunsided/timelag-rs/graph/badge.svg?token=8LB5R8EQUP)](https://codecov.io/gh/sunsided/timelag-rs)
+[![crates.io](https://img.shields.io/crates/v/timelag.svg)](https://crates.io/crates/timelag)
+[![docs.rs](https://img.shields.io/docsrs/timelag)](https://docs.rs/timelag)
+[![CI](https://github.com/sunsided/timelag-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/sunsided/timelag-rs/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/sunsided/timelag-rs/graph/badge.svg)](https://codecov.io/gh/sunsided/timelag-rs)
+[![MSRV](https://img.shields.io/crates/msrv/timelag)](https://crates.io/crates/timelag)
+[![License](https://img.shields.io/crates/l/timelag)](https://github.com/sunsided/timelag-rs#license)
+[![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)](https://github.com/rust-secure-code/safety-dance/)
 
 ---
 
 This crate provides the `lag_matrix` and related functions to create time-lagged versions of time series similar
 to MATLAB's [`lagmatrix`](https://mathworks.com/help/econ/lagmatrix.html) for time series analysis.
 
-Support for [ndarray](https://crates.io/crates/ndarray)'s `Array1` and `Array2` traits is available via the
-`ndarray` crate feature.
+## Install
+
+```sh
+cargo add timelag
+```
+
+## Features
+
+- `ndarray`: Adds `LagMatrixFromArray` for [ndarray](https://crates.io/crates/ndarray)'s `Array1` and
+  `Array2`. Each row of an `Array2` is one time series, whatever the memory order of the array.
 
 ## Examples
 
@@ -124,13 +133,18 @@ assert_eq!(
 );
 ```
 
+## MSRV
+
+The minimum supported Rust version is 1.85. A raise of the MSRV is a minor release, and the
+changelog records it.
+
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/sunsided/timelag-rs/blob/main/CONTRIBUTING.md).
+
 ## License
 
 Licensed under the European Union Public Licence, version 1.2 ([EUPL-1.2](https://github.com/sunsided/timelag-rs/blob/main/LICENSE-EUPL-1.2)).
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion
 in this work by you shall be licensed as above, without any additional terms or conditions.
-
-[safety-image]: https://img.shields.io/badge/unsafe-forbidden-success.svg
-
-[safety-link]: https://github.com/rust-secure-code/safety-dance/
