@@ -5,6 +5,37 @@ This project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.5.1](https://github.com/sunsided/timelag-rs/compare/v0.5.0...v0.5.1) - 2026-12-06
+
+### Added
+
+- Add release-plz and tag-triggered crates.io publishing
+- Add CONTRIBUTING.md
+- Add prek hooks and Copilot review instructions
+- Add property tests, a fuzz target and a documented bench main
+- Add REUSE licensing metadata
+- Add cargo-deny, Dependabot, typos and MSRV
+- Add Codecov configuration
+- Add Taskfile and hardened CI workflows
+- Add code coverage badge
+- Add code coverage
+- Add badge about unsafe code
+
+### Changed
+
+- Build fuzz targets for the GNU target in CI
+- Enable pedantic and High-assurance lints
+- Align README badges and sections with the baseline
+- Render mermaid diagrams on docs.rs
+- Explain why Array2 input is normalized to standard layout
+- Update tea.yaml
+
+### Fixed
+
+- Fix output size overflow and remove unchecked indexing in lag_matrix_2d
+- Fix lag validation, ndarray shapes and unsafe guard
+- Fix tag in CHANGELOG.md
+
 ### Fixed
 
 - A lag greater than the series length now returns `LagError::LagExceedsValueCount`
